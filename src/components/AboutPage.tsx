@@ -1,0 +1,18 @@
+import { useEffect, useState } from 'react'
+import { Button } from './Button'
+import { Card } from './Card'
+import { Icon } from './Icons'
+import { ModalShell } from './ModalShell'
+import type { AppSettings } from '../domain/product'
+import { db, nowMeta, type GenericRecord } from '../data/db'
+
+const tabs = [{ id: 'movies', label: '我喜欢的电影' }, { id: 'singers', label: '我喜欢的歌手' }, { id: 'body', label: '我的身体' }, { id: 'trips', label: '沿途印记' }, { id: 'books', label: '我的书架' }] as const
+type AboutKind = (typeof tabs)[number]['id']
+
+export function AboutPage({ settings }: { settings: AppSettings }) {
+  const [active, setActive] = useState<AboutKind>('movies'); const [records, setRecords] = useState<GenericRecord[]>([]); const [modalOpen, setModalOpen] = useState(false); const [draft, setDraft] = useState({ title: '', detail: '' }); const chinese = settings.language === 'zh'
+  const load = async () => setRecords(await db.records.where('kind').equals(active).reverse().sortBy('updatedAt'))
+  useEffect(() => { void load() }, [active])
+  const add = async (event: React.FormEvent) => { event.preventDefault(); if (!draft.title.trim()) return; const id = crypto.randomUUID(); await db.records.put({ ...nowMeta(id), id, kind: active, payload: { title: draft.title.trim(), detail: draft.detail.trim() } }); setDraft({ title: '', detail: '' }); setModalOpen(false); await load() }
+  return <><div className="module-toolbar"><div className="tabs">{tabs.map((tab) => <button className={`tab ${active === tab.id ? 'active' : ''}`} type="button" key={tab.id} onClick={() => setActive(tab.id)}>{chinese ? tab.label : tab.id}</button>)}</div><Button tone="primary" icon={<Icon name="plus" size={15} />} onClick={() => setModalOpen(true)}>新增记录</Button></div><div className="grid grid-2"><Card><div className="card-header"><div className="card-title"><Icon name={active === 'books' ? 'book' : active === 'body' ? 'fitness' : 'about'} size={20} /><h2>{chinese ? tabs.find((tab) => tab.id === active)?.label : active}</h2></div></div><p className="muted">{active === 'body' ? '记录身体感受、变化、生理期和三围数据。' : '个人收藏和生活条目只保存在当前设备。'}</p></Card><Card><div className="card-header"><div className="card-title"><Icon name="book" size={20} /><h2>已保存条目</h2></div><span className="source-tag">{records.length}</span></div>{records.length ? <div className="list">{records.map((record) => <div className="list-row" key={record.id}><div><strong>{String(record.payload.title)}</strong><p>{String(record.payload.detail || '')}</p></div><Button aria-label={`删除记录 ${String(record.payload.title)}`} icon={<Icon name="trash" size={15} />} onClick={() => void db.records.delete(record.id).then(load)} /></div>)}</div> : <div className="empty">还没有记录。</div>}</Card></div>{modalOpen && <ModalShell title={chinese ? `新增${tabs.find((tab) => tab.id === active)?.label ?? '记录'}` : 'New record'} onClose={() => setModalOpen(false)}><form onSubmit={add}><div className="field"><label htmlFor="about-title">{active === 'body' ? '记录标题（如体重、生理期、身体感受）' : '名称'}</label><input id="about-title" autoFocus value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></div><div className="field"><label htmlFor="about-detail">{active === 'body' ? '身体变化、三围、症状或调理方式' : '备注'}</label><textarea id="about-detail" value={draft.detail} onChange={(event) => setDraft({ ...draft, detail: event.target.value })} /></div><div className="form-actions"><Button type="button" onClick={() => setModalOpen(false)}>取消</Button><Button tone="primary" type="submit" icon={<Icon name="plus" size={15} />}>保存记录</Button></div></form></ModalShell>}</>
+}

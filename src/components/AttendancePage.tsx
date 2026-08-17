@@ -1,0 +1,23 @@
+import { useEffect, useState } from 'react'
+import { Button } from './Button'
+import { Card } from './Card'
+import { Icon } from './Icons'
+import { ModalShell } from './ModalShell'
+import type { AppSettings } from '../domain/product'
+import type { Attendance } from '../data/db'
+import { db, nowMeta } from '../data/db'
+import { attendanceStats } from '../domain/attendance'
+import { dateKey } from '../domain/home'
+
+export function AttendancePage({ settings }: { settings: AppSettings }) {
+  const today = dateKey()
+  const [items, setItems] = useState<Attendance[]>([])
+  const [modalOpen, setModalOpen] = useState(false)
+  const [draft, setDraft] = useState({ date: today, startAt: `${today}T09:00`, endAt: `${today}T18:00`, workplace: '', shift: '', overtimeMinutes: 0, note: '' })
+  const chinese = settings.language === 'zh'
+  const load = async () => setItems(await db.attendance.orderBy('date').reverse().toArray())
+  useEffect(() => { void load() }, [])
+  const save = async (event: React.FormEvent) => { event.preventDefault(); const id = crypto.randomUUID(); await db.attendance.put({ ...nowMeta(id), id, ...draft }); setModalOpen(false); await load() }
+  const stats = attendanceStats(items)
+  return <><div className="module-toolbar"><span /><Button tone="primary" icon={<Icon name="plus" size={15} />} onClick={() => setModalOpen(true)}>{chinese ? '新增打卡' : 'New record'}</Button></div><div className="grid grid-2"><Card><div className="card-header"><div className="card-title"><Icon name="calendar" size={20} /><h2>{chinese ? '考勤记录' : 'Attendance'}</h2></div></div><p className="muted">{chinese ? '记录上下班、地点、班次和加班时长。' : 'Track work hours, shifts and overtime locally.'}</p></Card><Card><div className="card-header"><div className="card-title"><Icon name="calendar" size={20} /><h2>{chinese ? '考勤统计' : 'Attendance summary'}</h2></div></div><div className="grid grid-3"><div><div className="stat">{stats.days}<small>天</small></div><p className="muted">总天数</p></div><div><div className="stat">{Math.round(stats.workMinutes / 60)}<small>小时</small></div><p className="muted">总工时</p></div><div><div className="stat">{Math.round(stats.overtimeMinutes / 60)}<small>小时</small></div><p className="muted">加班</p></div></div>{items.length ? <div className="list">{items.map((item) => <div className="list-row" key={item.id}><div><strong>{item.date} · {item.shift || '未命名班次'}</strong><p>{item.workplace || '未填写地点'} · 加班 {item.overtimeMinutes} 分钟</p></div><Button aria-label={`删除考勤 ${item.date}`} icon={<Icon name="trash" size={15} />} onClick={() => void db.attendance.delete(item.id).then(load)} /></div>)}</div> : <div className="empty">还没有考勤记录。</div>}</Card></div>{modalOpen && <ModalShell title={chinese ? '新增考勤记录' : 'New attendance'} onClose={() => setModalOpen(false)}><form onSubmit={save}><div className="field"><label htmlFor="attendance-date">日期</label><input id="attendance-date" type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value, startAt: `${event.target.value}T09:00`, endAt: `${event.target.value}T18:00` })} /></div><div className="grid grid-2"><div className="field"><label htmlFor="attendance-start">上班时间</label><input id="attendance-start" type="datetime-local" value={draft.startAt} onChange={(event) => setDraft({ ...draft, startAt: event.target.value })} /></div><div className="field"><label htmlFor="attendance-end">下班时间</label><input id="attendance-end" type="datetime-local" value={draft.endAt} onChange={(event) => setDraft({ ...draft, endAt: event.target.value })} /></div></div><div className="grid grid-2"><div className="field"><label htmlFor="workplace">工作地点</label><input id="workplace" value={draft.workplace} onChange={(event) => setDraft({ ...draft, workplace: event.target.value })} /></div><div className="field"><label htmlFor="shift">班次名称</label><input id="shift" value={draft.shift} onChange={(event) => setDraft({ ...draft, shift: event.target.value })} /></div></div><div className="field"><label htmlFor="overtime">加班时长（分钟）</label><input id="overtime" type="number" min={0} value={draft.overtimeMinutes} onChange={(event) => setDraft({ ...draft, overtimeMinutes: Number(event.target.value) })} /></div><div className="field"><label htmlFor="attendance-note">备注</label><textarea id="attendance-note" value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} /></div><div className="form-actions"><Button type="button" onClick={() => setModalOpen(false)}>取消</Button><Button tone="primary" type="submit" icon={<Icon name="check" size={15} />}>保存打卡</Button></div></form></ModalShell>}</>
+}
